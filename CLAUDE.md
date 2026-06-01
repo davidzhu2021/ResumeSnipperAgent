@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-**ResumeSnipper** (Offer捕手 · 求职匹配智能体) — an AI-powered job-matching agent that helps students filter job listings and diagnose resume-to-JD fit. Built with LangGraph + Streamlit, backed by Claude and Tavily.
+**ResumeSnipper** (Offer捕手 · 求职匹配智能体) — an AI-powered job-matching agent that helps students filter job listings and diagnose resume-to-JD fit. Built with LangGraph + Streamlit, backed by Groq (Llama 3.3) and Tavily.
 
 ## Commands
 
@@ -18,7 +18,7 @@ streamlit run app.py
 
 Required env vars in `.env` (use `.env.example` as template):
 ```
-ANTHROPIC_API_KEY=
+GROQ_API_KEY=
 TAVILY_API_KEY=
 ```
 
@@ -53,7 +53,7 @@ class AgentState(TypedDict):
     mode: str            # "collect" | "match" | "diagnose"
 ```
 
-**Model:** `claude-sonnet-4-20250514` via `langchain-anthropic`.
+**Model:** `llama-3.3-70b-versatile` via Groq SDK.
 
 ## Conventions
 
