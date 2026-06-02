@@ -4,11 +4,23 @@ from graph.state import AgentState
 from graph.nodes import profile_collector, intent_router, job_matcher, resume_analyzer, optimizer
 
 
-def _route_after_collector(state: AgentState) -> str:
-    """After profile_collector: if profile is complete, route to intent_router; otherwise loop."""
+def entry_router(state: AgentState) -> dict:
+    """No-op entry node used to choose the next step without calling the LLM."""
+    return {}
+
+
+def _route_from_entry(state: AgentState) -> str:
+    """Start with intent routing once the profile exists; otherwise collect it."""
     if state.get("user_profile"):
         return "intent_router"
     return "profile_collector"
+
+
+def _route_after_collector(state: AgentState) -> str:
+    """After profile_collector: route forward only when the profile is complete."""
+    if state.get("user_profile"):
+        return "intent_router"
+    return "__end__"
 
 
 def _route_after_intent(state: AgentState) -> str:
@@ -18,26 +30,36 @@ def _route_after_intent(state: AgentState) -> str:
         return "job_matcher"
     if mode == "diagnose":
         return "resume_analyzer"
-    return "profile_collector"
+    return "__end__"
 
 
 def build_graph() -> StateGraph:
     builder = StateGraph(AgentState)
 
+    builder.add_node("entry_router", entry_router)
     builder.add_node("profile_collector", profile_collector)
     builder.add_node("intent_router", intent_router)
     builder.add_node("job_matcher", job_matcher)
     builder.add_node("resume_analyzer", resume_analyzer)
     builder.add_node("optimizer", optimizer)
 
-    builder.set_entry_point("profile_collector")
+    builder.set_entry_point("entry_router")
+
+    builder.add_conditional_edges(
+        "entry_router",
+        _route_from_entry,
+        {
+            "profile_collector": "profile_collector",
+            "intent_router": "intent_router",
+        },
+    )
 
     builder.add_conditional_edges(
         "profile_collector",
         _route_after_collector,
         {
             "intent_router": "intent_router",
-            "profile_collector": "profile_collector",
+            "__end__": END,
         },
     )
 
@@ -47,7 +69,7 @@ def build_graph() -> StateGraph:
         {
             "job_matcher": "job_matcher",
             "resume_analyzer": "resume_analyzer",
-            "profile_collector": "profile_collector",
+            "__end__": END,
         },
     )
 

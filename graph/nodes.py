@@ -1,7 +1,7 @@
 import json
 import os
 import traceback
-from groq import Groq
+from openai import OpenAI
 from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
 
 from graph.state import AgentState
@@ -18,8 +18,14 @@ from prompts.templates import (
 )
 from tools.job_search import search_jobs
 
-_client = Groq(api_key=os.environ["GROQ_API_KEY"])
-_MODEL = "llama-3.3-70b-versatile"
+_client: OpenAI | None = None
+_MODEL = os.getenv("DASHSCOPE_MODEL", "qwen-plus")
+_BASE_URL = os.getenv(
+    "DASHSCOPE_BASE_URL",
+    "https://dashscope.aliyuncs.com/compatible-mode/v1",
+)
+_TIMEOUT_SECONDS = float(os.getenv("LLM_TIMEOUT_SECONDS", "30"))
+_MAX_RETRIES = int(os.getenv("LLM_MAX_RETRIES", "0"))
 
 _ROLE_MAP = {
     HumanMessage: "user",
@@ -28,7 +34,22 @@ _ROLE_MAP = {
 }
 
 
-def _to_groq_messages(messages: list) -> list[dict]:
+def _get_client() -> OpenAI:
+    global _client
+    if _client is None:
+        api_key = os.getenv("DASHSCOPE_API_KEY")
+        if not api_key:
+            raise RuntimeError("Missing DASHSCOPE_API_KEY in .env")
+        _client = OpenAI(
+            api_key=api_key,
+            base_url=_BASE_URL,
+            timeout=_TIMEOUT_SECONDS,
+            max_retries=_MAX_RETRIES,
+        )
+    return _client
+
+
+def _to_chat_messages(messages: list) -> list[dict]:
     return [
         {"role": _ROLE_MAP.get(type(m), "user"), "content": m.content}
         for m in messages
@@ -45,14 +66,14 @@ def _parse_json_response(text: str) -> dict:
 
 
 def _llm_invoke(messages: list, label: str) -> str:
-    """Call Groq chat completions and return the reply text."""
+    """Call DashScope's OpenAI-compatible chat completions and return text."""
     import time
     print(f"\n[DEBUG] Calling LLM: {label}")
     start = time.time()
     try:
-        response = _client.chat.completions.create(
+        response = _get_client().chat.completions.create(
             model=_MODEL,
-            messages=_to_groq_messages(messages),
+            messages=_to_chat_messages(messages),
         )
         elapsed = time.time() - start
         print(f"[DEBUG] LLM responded in {elapsed:.1f}s")
@@ -69,11 +90,6 @@ def profile_collector(state: AgentState) -> dict:
     Keeps chatting until the LLM appends [PROFILE_COMPLETE], then extracts
     the structured profile from the full conversation history.
     """
-        # 超过5轮强制结束
-    turn_count = sum(1 for m in state["messages"] if isinstance(m, HumanMessage))
-    if turn_count >= 5:
-        return {"messages": [AIMessage(content="好的，我已经了解你的基本情况了！")], 
-                "user_profile": {}}
     messages = [SystemMessage(content=PROFILE_COLLECTOR_SYSTEM)] + state["messages"]
     reply_text = _llm_invoke(messages, "profile_collector")
 

@@ -94,13 +94,12 @@ if user_input := st.chat_input("你好！请告诉我你的求职目标，或者
         "search_results": st.session_state["search_results"],
     }
 
-    with st.chat_message("assistant"):
-        with st.spinner("思考中..."):
-            try:
-                result = graph.invoke(current_state)
-            except Exception as e:
-                st.error(f"运行出错：{e}")
-                st.stop()
+    with st.spinner("思考中..."):
+        try:
+            result = graph.invoke(current_state, config={"recursion_limit": 6})
+        except Exception as e:
+            st.error(f"运行出错：{e}")
+            st.stop()
 
     # Persist updated state back to session
     for key in ("user_profile", "target_jd", "resume_text", "match_result", "mode", "search_results"):
@@ -123,5 +122,3 @@ if user_input := st.chat_input("你好！请告诉我你的求职目标，或者
     if result.get("match_result"):
         with st.expander("查看详细匹配数据"):
             st.json(result["match_result"])
-
-    st.rerun()
